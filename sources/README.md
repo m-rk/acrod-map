@@ -23,6 +23,8 @@ Each feature has a stable string `id` beginning with its area slug and a hyphen.
 
 Use `source_name` when you know the publisher’s name.
 
+The Perth location index in `sources/search/` is built separately from parking data. To regenerate it with Python 3.9 or later, run `python3 scripts/build-perth-search.py Perth.osm.gz suburbs.geojson sources/search --retrieved YYYY-MM-DD`. Use the [BBBike Perth OSM XML extract](https://download.bbbike.org/osm/bbbike/Perth/) and an [ABS Suburbs and Localities GeoJSON export](https://geo.abs.gov.au/arcgis/rest/services/ASGS2021/SAL/MapServer/1) in WGS 84 covering the extract. The generated files include attribution and licence links.
+
 ## Initial council snapshots
 
 The Perth, Fremantle and Vincent snapshots were retrieved on 26 November 2026. Counts describe mapped records or locations. Signs and bay markings apply on arrival. The map has no occupancy data.

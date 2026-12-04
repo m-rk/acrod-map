@@ -29,6 +29,7 @@ layout: null
   <link rel="stylesheet" href="style.css?v={{ build_version }}">
   <script defer src="vendor/leaflet.js"></script>
   <script defer src="geojson-import.js?v={{ build_version }}"></script>
+  <script defer src="location-search.js?v={{ build_version }}"></script>
   <script defer src="map.js?v={{ build_version }}"></script>
 </head>
 <body>
@@ -41,11 +42,11 @@ layout: null
             <img class="brand-icon" src="assets/acrod-logo.svg" width="57" height="57" alt="">
             <h1>ACROD parking map</h1>
           </header>
-          <div class="search">
-            <span class="magnifier" aria-hidden="true"></span>
-            <input id="search" type="search" placeholder="Street, suburb or place" autocomplete="off" aria-label="Search locations">
+          <form class="search" id="parking-search" role="search">
+            <button class="submit-search" type="submit" aria-label="Find locations" title="Find locations"><span class="magnifier" aria-hidden="true"></span></button>
+            <input id="search" type="search" placeholder="Address, street, suburb or place" autocomplete="off" aria-label="Search parking and locations" aria-controls="search-results">
             <button type="button" class="locate-map" id="locate-map" aria-label="Use my location" title="Use my location"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-location"/></svg></button>
-          </div>
+          </form>
           <p class="location-status" id="location-status" role="status" hidden></p>
           <p class="location-status" id="data-status" role="status" hidden></p>
           <div class="filter-row">
@@ -62,7 +63,31 @@ layout: null
             </div>
             <button class="primary-button" id="local-area" type="button" aria-controls="contribution" aria-expanded="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Add your area</button>
           </div>
+          <section class="search-results" id="search-results" aria-label="Search results" hidden>
+            <section aria-labelledby="parking-matches-title">
+              <h2 id="parking-matches-title">Parking</h2>
+              <ol id="parking-matches" aria-labelledby="parking-matches-title"></ol>
+              <button type="button" id="show-all-parking" class="search-places" hidden>Show all parking matches</button>
+            </section>
+            <section id="place-results" aria-labelledby="place-matches-title">
+              <div class="search-result-heading">
+                <h2 id="place-matches-title">Locations</h2>
+                <button type="submit" form="parking-search" class="search-places">Find locations</button>
+              </div>
+              <p class="search-status" id="place-status" role="status"></p>
+              <ol id="place-matches" aria-labelledby="place-matches-title"></ol>
+            </section>
+            <section id="destination-results" aria-labelledby="destination-title" hidden>
+              <div class="search-result-heading search-destination">
+                <div><span>Destination</span><h2 id="destination-title" tabindex="-1"></h2></div>
+                <button type="button" id="clear-destination" class="search-places">Clear</button>
+              </div>
+              <h2 id="nearby-parking-title">Nearby parking</h2>
+              <ol id="nearby-parking" aria-labelledby="nearby-parking-title"></ol>
+            </section>
+          </section>
           <section class="locations" id="browse-results" aria-labelledby="locations-title">
+            <button type="button" id="back-to-search-results" class="search-places" hidden>Back to search results</button>
             <h2 id="locations-title">
               <button type="button" class="results-head" id="results-toggle" aria-controls="results-content" aria-expanded="false">
                 <span>In this map view</span><span id="result-count" role="status"></span><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-chevron"/></svg>

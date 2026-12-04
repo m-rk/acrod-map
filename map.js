@@ -7,6 +7,7 @@ const councils = Object.fromEntries([...document.querySelectorAll("[data-council
     files: (button.dataset.files ?? "parking.geojson").split(" ").filter(Boolean),
   }]));
 const kinds = { bay: "Individual bay", approx: "Approximate location", carpark: "Car park" };
+const streetTypes = { st: "street", rd: "road", ave: "avenue", dr: "drive", tce: "terrace", blvd: "boulevard", hwy: "highway", pde: "parade", pl: "place", ct: "court", ln: "lane", cres: "crescent" };
 const closestZoom = 19;
 const nearbyLimitMetres = 25000;
 const pageSize = 25;
@@ -83,7 +84,18 @@ tiles.on("load", () => {
 const markerLayer = L.layerGroup().addTo(map);
 const polygonLayer = L.layerGroup().addTo(map);
 const locationLayer = L.layerGroup().addTo(map);
+const destinationLayer = L.layerGroup().addTo(map);
 const search = document.querySelector("#search");
+const searchForm = search.closest("form");
+const searchPanel = document.querySelector("#search-results");
+const parkingMatches = document.querySelector("#parking-matches");
+const placeMatches = document.querySelector("#place-matches");
+const placeStatus = document.querySelector("#place-status");
+const destinationResults = document.querySelector("#destination-results");
+const destinationTitle = document.querySelector("#destination-title");
+const nearbyParking = document.querySelector("#nearby-parking");
+const showAllParkingButton = document.querySelector("#show-all-parking");
+const backToSearchButton = document.querySelector("#back-to-search-results");
 const results = document.querySelector("#results");
 const count = document.querySelector("#result-count");
 const buttons = [...document.querySelectorAll("[data-council]")];
@@ -119,6 +131,11 @@ let page = 0;
 let selected = null;
 let returnFocus = null;
 let searchTimer;
+let destination = null;
+let places = [];
+let placeMessage = "";
+let placeRequest = 0;
+let showAllParking = false;
 let userPoint = null;
 let locationRequest = 0;
 let autoLocate = true;
@@ -267,9 +284,10 @@ function renderLocationSheet(location) {
 
 function showLocation(location, mapPin) {
   const fromList = !mapPin;
-  returnFocus = mapPin || results.querySelector('[data-location="' + CSS.escape(location.id) + '"]');
+  returnFocus = mapPin || document.activeElement;
   selected = location.id;
   setResultsOpen(false);
+  syncSearchVisibility();
 
   renderLocationSheet(location);
   sheet.hidden = false;
@@ -293,31 +311,58 @@ function closeLocation(restoreFocus = false) {
   sheet.hidden = true;
   selectedMarker?.classList.remove("selected");
   results.querySelector('[aria-current="true"]')?.removeAttribute("aria-current");
+  if (previous) renderSearchResults();
   if (restoreFocus) {
-    const replacement = previous && results.querySelector('[data-location="' + CSS.escape(previous) + '"]');
+    const replacement = previous && [...document.querySelectorAll('[data-location="' + CSS.escape(previous) + '"]')]
+      .find(button => button.getClientRects().length);
     const markerReplacement = returnFocus?.classList.contains("marker") ? selectedMarker : null;
     const target = [returnFocus, markerReplacement, replacement].find(button => button?.isConnected && button.getClientRects().length)
-      || resultsToggle;
+      || (searchPanel && !searchPanel.hidden ? search : resultsToggle);
     target.focus();
   }
   returnFocus = null;
 }
 
+function normaliseSearch(value) {
+  return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/)
+    .map(word => Object.prototype.hasOwnProperty.call(streetTypes, word) ? streetTypes[word] : word).join(" ");
+}
+
+function matchRank(name, query) {
+  if (name === query) return 0;
+  if (name.startsWith(query)) return 1;
+  if (name.includes(query)) return 2;
+  return 3;
+}
+
 function filterLocations({ refit = true } = {}) {
-  const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  matching = locations.filter(location => {
-    const haystack = [location.name, location.suburb, location.reference, location.note, councils[location.council].name].join(" ").toLowerCase();
-    return (council === "all" || location.council === council) && terms.every(term => haystack.includes(term));
-  });
+  const query = normaliseSearch(search.value);
+  const terms = query ? query.split(" ") : [];
+  const eligible = locations.filter(location => council === "all" || location.council === council);
+  if (destination) {
+    matching = eligible.map(location => ({
+      location, distance: destination.point.distanceTo(location.point),
+    })).filter(({ distance }) => distance <= nearbyLimitMetres)
+      .sort((a, b) => a.distance - b.distance).slice(0, 10).map(({ location }) => location);
+  } else {
+    matching = eligible.filter(location => {
+      if (!terms.length) return true;
+      const haystack = normaliseSearch([location.name, location.suburb, location.reference, location.note, councils[location.council].name].join(" "));
+      return terms.every(term => haystack.includes(term));
+    });
+  }
   if (browseView) return;
+  if (refit) closeLocation();
+  renderSearchResults();
   if (!refit) {
     refreshMap();
     return;
   }
-  closeLocation();
   if (terms.length && !matching.length) setResultsOpen(true);
   showLocateStatus("");
-  fitLocations(matching);
+  if (destination) fitDestination();
+  else fitLocations(matching);
   refreshMap();
 }
 
@@ -356,24 +401,142 @@ function renderResults() {
     results.append(message);
   }
   for (const location of visible.slice(page * pageSize, (page + 1) * pageSize)) {
-    const row = element("li");
-    const button = element("button", "", "result");
-    button.type = "button";
-    button.dataset.location = location.id;
-    if (location.id === selected) button.setAttribute("aria-current", "true");
-    const details = element("span");
-    const metadata = [location.suburb || councils[location.council].name, ...locationDetails(location)];
-    details.append(element("strong", location.name), element("small", metadata.join(" · ")));
-    const key = element("i", location.kind === "carpark" ? "P" : "", "key parking-symbol " + location.kind);
-    key.setAttribute("aria-hidden", "true");
-    const chevron = element("span", "›", "chevron");
-    chevron.setAttribute("aria-hidden", "true");
-    button.append(key, details, chevron);
-    button.addEventListener("click", () => showLocation(location));
-    row.append(button);
-    results.append(row);
+    results.append(parkingResult(location));
   }
   results.scrollTop = 0;
+}
+
+function resultRow(title, context, key, action, distance) {
+  const row = element("li");
+  const button = element("button", "", "result");
+  button.classList.toggle("has-distance", Boolean(distance));
+  button.type = "button";
+  const details = element("span");
+  details.append(element("strong", title), element("small", context));
+  const accessory = element("span", distance || "›", distance ? "search-distance" : "chevron");
+  if (!distance) accessory.setAttribute("aria-hidden", "true");
+  key.setAttribute("aria-hidden", "true");
+  button.append(key, details, accessory);
+  button.addEventListener("click", action);
+  row.append(button);
+  return row;
+}
+
+function parkingResult(location, distance) {
+  const metadata = [location.suburb || councils[location.council].name, ...locationDetails(location)];
+  const key = element("i", location.kind === "carpark" ? "P" : "", "key parking-symbol " + location.kind);
+  const row = resultRow(location.name, metadata.join(" · "), key, () => showLocation(location), distance);
+  row.firstChild.dataset.location = location.id;
+  if (location.id === selected) row.firstChild.setAttribute("aria-current", "true");
+  return row;
+}
+
+function syncSearchVisibility() {
+  if (!searchPanel) return;
+  const active = Boolean(search.value.trim() || destination);
+  searchPanel.hidden = !active || Boolean(browseView || selected || showAllParking);
+  document.querySelector("#browse-results").hidden = Boolean(browseView) || (active && !showAllParking);
+  backToSearchButton.hidden = !showAllParking;
+}
+
+function renderSearchResults() {
+  syncSearchVisibility();
+  if (!searchPanel || searchPanel.hidden) return;
+  parkingMatches.parentElement.hidden = Boolean(destination);
+  placeMatches.closest("section").hidden = Boolean(destination);
+  destinationResults.hidden = !destination;
+  if (destination) {
+    destinationTitle.textContent = destination.label;
+    const rows = matching.map(location => {
+      const metres = destination.point.distanceTo(location.point);
+      const distance = metres < 1000 ? Math.round(metres) + " m" : (metres / 1000).toFixed(1) + " km";
+      return parkingResult(location, distance);
+    });
+    replaceSearchRows(nearbyParking, rows.length ? rows : [element("li", "No matching parking within 25 km.", "search-status")]);
+    return;
+  }
+  const query = normaliseSearch(search.value);
+  const centre = map.getCenter();
+  const rows = matching.map(location => ({
+    location, rank: matchRank(normaliseSearch(location.name), query), distance: centre.distanceTo(location.point),
+  })).sort((a, b) => a.rank - b.rank || a.distance - b.distance).slice(0, 3)
+    .map(({ location }) => parkingResult(location));
+  replaceSearchRows(parkingMatches, rows.length ? rows : [element("li", "No parking names match.", "search-status")]);
+  showAllParkingButton.hidden = matching.length <= 3;
+  renderPlaces();
+}
+
+function replaceSearchRows(list, rows) {
+  const active = document.activeElement;
+  const hasFocus = list.contains(active);
+  const focusKey = active?.dataset.location || active?.dataset.place;
+  list.replaceChildren(...rows);
+  if (!hasFocus) return;
+  const buttons = [...list.querySelectorAll("button")];
+  const next = buttons.find(button => (button.dataset.location || button.dataset.place) === focusKey) || buttons[0] || search;
+  next.focus({ preventScroll: true });
+}
+
+function renderPlaces() {
+  placeStatus.classList.toggle("is-announcement", Boolean(places.length));
+  placeStatus.textContent = placeMessage || (places.length === 1 ? "1 location found." : places.length ? places.length + " locations found." : "");
+  replaceSearchRows(placeMatches, places.map(place => {
+    const context = [place.kind, place.suburb !== place.name ? place.suburb : "", place.postcode].filter(Boolean).join(" · ");
+    const row = resultRow(place.name, context, element("i", "", "key place-symbol"), () => selectDestination(place));
+    row.firstChild.dataset.place = [place.name, ...place.point].join(":");
+    return row;
+  }));
+}
+
+function fitDestination() {
+  const points = [destination.point];
+  if (matching.length) points.push(matching[0].point);
+  map.fitBounds(L.latLngBounds(points), { ...viewPadding(), maxZoom: matching.length ? 17 : 15, animate: false });
+}
+
+function selectDestination(place) {
+  locationRequest += 1;
+  locateButton.disabled = false;
+  const label = [place.name, place.suburb !== place.name ? place.suburb : ""].filter(Boolean).join(", ");
+  destination = { point: L.latLng(place.point), label };
+  const tooltip = element("span", label);
+  L.circleMarker(destination.point, { radius: 10, color: "#174fa5", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+    .bindTooltip(tooltip).addTo(destinationLayer);
+  search.value = label;
+  searchPanel.scrollTop = 0;
+  filterLocations();
+  destinationTitle.focus({ preventScroll: true });
+}
+
+function resetPlaceSearch() {
+  placeRequest += 1;
+  destination = null;
+  places = [];
+  placeMessage = "";
+  showAllParking = false;
+  destinationLayer.clearLayers();
+}
+
+async function submitSearch(event) {
+  event.preventDefault();
+  clearTimeout(searchTimer);
+  closeContribution();
+  resetPlaceSearch();
+  const typed = search.value.trim();
+  const request = placeRequest;
+  if (searchPanel && typed) placeMessage = "Finding locations…";
+  filterLocations();
+  if (!searchPanel || !typed) return;
+  try {
+    const found = await findPerthLocations(typed, map.getCenter(), mapCanvas.dataset.version);
+    if (request !== placeRequest) return;
+    places = found;
+    placeMessage = places.length ? "" : "No Perth locations match. Try adding the suburb or checking the street number.";
+  } catch {
+    if (request !== placeRequest) return;
+    placeMessage = "Location search couldn’t load. Try again.";
+  }
+  renderPlaces();
 }
 
 async function loadCouncilLocations(area, file) {
@@ -580,6 +743,9 @@ function setContributionVisibility(active) {
   contribution.hidden = !active;
   resetMap.hidden = active;
   localArea.setAttribute("aria-expanded", String(active));
+  if (active) map.removeLayer(destinationLayer);
+  else destinationLayer.addTo(map);
+  renderSearchResults();
 }
 
 function selectCouncil(value) {
@@ -597,16 +763,41 @@ for (const button of buttons) {
 search.addEventListener("input", () => {
   clearTimeout(searchTimer);
   closeContribution();
+  resetPlaceSearch();
+  closeLocation();
+  filterLocations({ refit: false });
+  if (searchPanel) searchPanel.scrollTop = 0;
   searchTimer = setTimeout(filterLocations, 180);
 });
-search.addEventListener("keydown", event => {
-  if (event.key !== "Enter") return;
-  clearTimeout(searchTimer);
-  closeContribution();
+searchForm?.addEventListener("submit", submitSearch);
+showAllParkingButton?.addEventListener("click", () => {
+  showAllParking = true;
   setResultsOpen(true);
   filterLocations();
+  resultsToggle.focus();
 });
-resetMap.addEventListener("click", () => fitLocations(matching));
+backToSearchButton?.addEventListener("click", () => {
+  showAllParking = false;
+  renderSearchResults();
+  search.focus();
+});
+search.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !searchForm) {
+    setResultsOpen(true);
+    submitSearch(event);
+  }
+  if (event.key === "ArrowDown" && searchPanel && !searchPanel.hidden) {
+    event.preventDefault();
+    searchPanel.querySelector("button.result")?.focus();
+  }
+});
+document.querySelector("#clear-destination")?.addEventListener("click", () => {
+  resetPlaceSearch();
+  search.value = "";
+  filterLocations();
+  search.focus();
+});
+resetMap.addEventListener("click", () => destination ? fitDestination() : fitLocations(matching));
 localArea.addEventListener("click", toggleContribution);
 contribution.addEventListener("keydown", event => {
   if (event.key === "Escape") toggleContribution();
@@ -622,7 +813,14 @@ legendToggle?.addEventListener("click", () => {
   legendToggle.setAttribute("aria-label", label);
   legendToggle.title = label;
 });
-locateButton.addEventListener("click", () => useLocation());
+locateButton.addEventListener("click", () => {
+  if (destination) {
+    resetPlaceSearch();
+    search.value = "";
+    filterLocations({ refit: false });
+  }
+  useLocation();
+});
 previousPage.addEventListener("click", () => {
   page -= 1;
   renderResults();

@@ -1,0 +1,3 @@
+{"attribution":"© OpenStreetMap contributors","license":"https://opendatacommons.org/licenses/odbl/1-0/","source":"https://download.bbbike.org/osm/bbbike/Perth/","retrieved":"2026-12-04","suburbs":{"attribution":"Australian Bureau of Statistics","source":"https://geo.abs.gov.au/arcgis/rest/services/ASGS2021/SAL/MapServer","license":"https://creativecommons.org/licenses/by/4.0/"},"kinds":["Address","Street","Place","Suburb"],"columns":["kind","name","suburb","postcode","latitude","longitude"],"locations":[
+[0,"004 Curtin University","Bentley","",-32.008565,115.892783]
+]}
