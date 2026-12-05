@@ -184,6 +184,8 @@ button { cursor: pointer; color: inherit; }
 .search-destination { padding: 4px 0 4px 8px; border-bottom: 1px solid var(--line); }
 .search-destination span { color: var(--muted); font-size: .76rem; }
 .search-destination h2 { padding: 0; overflow-wrap: anywhere; }
+.nearby-parking-toggle { display: none; }
+#nearby-parking-count { margin-left: auto; font-size: .8rem; color: var(--muted); }
 .search-results small, .search-results strong { overflow-wrap: anywhere; }
 .search-results .result:focus-visible { outline-offset: -3px; }
 .search-results .result.has-distance { grid-template-columns: 16px minmax(0, 1fr) max-content; }
@@ -257,6 +259,8 @@ dialog p { margin-top: 12px; }
   .map-top { top: 22px; left: 17px; width: min(460px, calc(100% - 27px)); }
   .toolbar { padding: 8px; gap: 5px; }
   .search-results { max-height: clamp(56px, calc(72dvh - 214px), 480px); }
+  #nearby-parking-title { display: none; }
+  .nearby-parking-toggle { display: flex; }
   .masthead { gap: 12px; padding: 7px 5px 10px; }
   .masthead h1 { font-size: clamp(1rem, calc(5.5vw + 2px), 1.25rem); }
   .brand-icon { width: 46px; height: 46px; }
@@ -265,6 +269,13 @@ dialog p { margin-top: 12px; }
   #local-area { gap: 4px; }
   #local-area .ui-icon { width: 16px; height: 16px; }
   .legend { left: 10px; right: auto; }
+  .legend .legend-toggle {
+    inset: 0; z-index: 1; width: 100%; height: 100%;
+    border: 0; border-radius: inherit; background: transparent;
+  }
+  .legend-toggle .ui-icon { display: none; }
+  .legend-items li:first-child { min-height: 0; padding-inline-end: 0; }
+  .legend.is-minimized .legend-items { grid-auto-flow: column; align-items: center; gap: 8px; }
   .explorer:has(.location-sheet:not([hidden])) .legend { display: none; }
   .location-sheet { left: 10px; width: calc(100% - 20px); }
   .tile-status { top: calc(var(--zoom-top) + 8px); bottom: auto; left: 10px; right: 72px; width: fit-content; }

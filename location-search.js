@@ -30,14 +30,8 @@ function loadPlaceShard(shard, version) {
   return request;
 }
 
-async function findPerthLocations(input, origin, version) {
-  const query = normaliseSearch(input.replace(/^(?:unit\s*)?\w+\s*\/\s*(?=\d)/i, ""))
-    .replace(/\b(?:western australia|wa|australia)\b/g, " ").replace(/\s+/g, " ").trim();
-  if (!query) return [];
+function rankPlaces(records, query, origin, number = "") {
   const terms = query.split(" ");
-  const number = /^\d+[a-z]?$/.test(terms[0]) ? terms[0] : "";
-  const shard = number ? number[0] : "places";
-  const records = await loadPlaceShard(shard, version);
   const matches = [];
   for (const place of records) {
     if (number && place.title.split(" ", 1)[0] !== number) continue;
@@ -47,4 +41,18 @@ async function findPerthLocations(input, origin, version) {
     matches.push({ place, rank: matchRank(place.title, query), distance: origin.distanceTo(place.point) });
   }
   return matches.sort((a, b) => a.rank - b.rank || a.distance - b.distance).slice(0, 10).map(({ place }) => place);
+}
+
+async function findPerthLocations(input, origin, version) {
+  const query = normaliseSearch(input.replace(/^(?:unit\s*)?\w+\s*\/\s*(?=\d)/i, ""))
+    .replace(/\b(?:western australia|wa|australia)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (!query) return [];
+  const number = query.match(/^\d+[a-z]?(?= |$)/)?.[0] || "";
+  const records = await loadPlaceShard(number ? number[0] : "places", version);
+  const matches = rankPlaces(records, query, origin, number);
+  const streetQuery = query.slice(number.length).trim();
+  if (matches.length || !number || !streetQuery) return matches;
+
+  const streets = (await loadPlaceShard("places", version)).filter(place => place.kind === "Street");
+  return rankPlaces(streets, streetQuery, origin);
 }

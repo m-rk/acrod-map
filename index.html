@@ -80,6 +80,10 @@ layout: null
                 <button type="button" id="clear-destination" class="search-places">Clear</button>
               </div>
               <h2 id="nearby-parking-title">Nearby parking</h2>
+              <button class="results-head nearby-parking-toggle" id="nearby-parking-toggle" type="button" aria-expanded="false" aria-controls="nearby-parking">
+                Nearby parking <span id="nearby-parking-count"></span>
+                <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-chevron"/></svg>
+              </button>
               <ol id="nearby-parking" aria-labelledby="nearby-parking-title"></ol>
             </section>
           </section>
