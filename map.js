@@ -131,6 +131,7 @@ let page = 0;
 let selected = null;
 let returnFocus = null;
 let searchTimer;
+let placeTimer;
 let destination = null;
 let places = [];
 let placeMessage = "";
@@ -509,6 +510,7 @@ function selectDestination(place) {
 }
 
 function resetPlaceSearch() {
+  clearTimeout(placeTimer);
   placeRequest += 1;
   destination = null;
   places = [];
@@ -517,16 +519,11 @@ function resetPlaceSearch() {
   destinationLayer.clearLayers();
 }
 
-async function submitSearch(event) {
-  event.preventDefault();
-  clearTimeout(searchTimer);
-  closeContribution();
-  resetPlaceSearch();
-  const typed = search.value.trim();
+async function lookupPlaces(typed) {
+  if (!searchPanel || normaliseSearch(typed).length < 2) return;
   const request = placeRequest;
-  if (searchPanel && typed) placeMessage = "Finding locations…";
-  filterLocations();
-  if (!searchPanel || !typed) return;
+  placeMessage = "Finding locations…";
+  renderPlaces();
   try {
     const found = await findPerthLocations(typed, map.getCenter(), mapCanvas.dataset.version);
     if (request !== placeRequest) return;
@@ -534,9 +531,24 @@ async function submitSearch(event) {
     placeMessage = places.length ? "" : "No Perth locations match. Try adding the suburb or checking the street number.";
   } catch {
     if (request !== placeRequest) return;
-    placeMessage = "Location search couldn’t load. Try again.";
+    placeMessage = "Location search couldn’t load. Press Enter to retry.";
   }
   renderPlaces();
+}
+
+function submitSearch(event) {
+  event.preventDefault();
+  if (destination) return;
+  clearTimeout(searchTimer);
+  closeContribution();
+  resetPlaceSearch();
+  filterLocations();
+  lookupPlaces(search.value.trim());
+}
+
+function schedulePlaceLookup() {
+  clearTimeout(placeTimer);
+  placeTimer = setTimeout(() => lookupPlaces(search.value.trim()), 180);
 }
 
 async function loadCouncilLocations(area, file) {
@@ -760,7 +772,7 @@ function selectCouncil(value) {
 for (const button of buttons) {
   button.addEventListener("click", () => selectCouncil(button.dataset.council));
 }
-search.addEventListener("input", () => {
+search.addEventListener("input", event => {
   clearTimeout(searchTimer);
   closeContribution();
   resetPlaceSearch();
@@ -768,7 +780,9 @@ search.addEventListener("input", () => {
   filterLocations({ refit: false });
   if (searchPanel) searchPanel.scrollTop = 0;
   searchTimer = setTimeout(filterLocations, 180);
+  if (!event.isComposing) schedulePlaceLookup();
 });
+search.addEventListener("compositionend", schedulePlaceLookup);
 searchForm?.addEventListener("submit", submitSearch);
 showAllParkingButton?.addEventListener("click", () => {
   showAllParking = true;

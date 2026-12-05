@@ -2,7 +2,7 @@
 
 [**Open the live map**](https://m-rk.github.io/acrod-map/)
 
-Find designated accessible parking around Perth, Western Australia. Search parking by street, suburb or landmark, or submit an address to see parking nearby. Use the location icon to find mapped parking within 25 km of where you are. Open **In this map view** for the list or select a marker.
+Find designated accessible parking around Perth, Western Australia. Search by address, street, suburb or landmark, then choose a location to see parking nearby. Use the location icon to find mapped parking within 25 km of where you are. Open **In this map view** for the list or select a marker.
 
 ## Read the markers
 
