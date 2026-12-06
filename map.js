@@ -15,7 +15,7 @@ const map = L.map("map", {
   zoomControl: false, scrollWheelZoom: false, bounceAtZoomLimits: false,
   fadeAnimation: false, minZoom: 2, maxZoom: closestZoom,
 });
-L.control.zoom({ position: "topright" }).addTo(map);
+const zoomControl = L.control.zoom({ position: "topright" }).addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
 
 const mapCanvas = map.getContainer();
@@ -58,28 +58,79 @@ if (window.matchMedia("(pointer: fine)").matches) {
 }
 
 const tileStatus = document.querySelector("#tile-status");
+const tileMessage = document.querySelector("#tile-message");
+const tileRetry = document.querySelector("#retry-tiles");
 const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: closestZoom,
   referrerPolicy: "strict-origin-when-cross-origin",
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
 });
-// Show the basemap promptly even if the parking datasets are slow.
-const tileStartup = setTimeout(() => tiles.addTo(map), 500);
-let tileLoads = 0;
+const tileWait = 6000;
 let tileTimeout;
-tiles.on("loading", () => {
-  tileLoads = 0;
+let tileRetried = false;
+
+function hasVisibleStreetTiles() {
+  const container = tiles.getContainer();
+  if (!container) return false;
+  const bounds = mapCanvas.getBoundingClientRect();
+  return [...container.querySelectorAll(".leaflet-tile-loaded")].some(tile => {
+    const rect = tile.getBoundingClientRect();
+    return tile.naturalWidth > 0 && rect.right > bounds.left && rect.left < bounds.right
+      && rect.bottom > bounds.top && rect.top < bounds.bottom;
+  });
+}
+
+function showTileStatus(message, retrying = false) {
+  tileMessage.textContent = message;
+  tileRetry.disabled = retrying;
+  tileStatus.hidden = false;
+}
+
+function watchStreetTiles() {
   clearTimeout(tileTimeout);
-  tileTimeout = setTimeout(() => { tileStatus.hidden = tileLoads > 0; }, 8000);
-});
+  tileTimeout = setTimeout(() => {
+    if (!mapCanvas.clientWidth || !mapCanvas.clientHeight || hasVisibleStreetTiles()) return;
+    if (!tileRetried && navigator.onLine) retryStreetTiles();
+    else showTileStatus("Street map unavailable");
+  }, tileWait);
+}
+
+function retryStreetTiles() {
+  clearTimeout(tileTimeout);
+  tileRetried = true;
+  showTileStatus("Retrying street map…", true);
+  // Let the browser cancel the old image requests before asking for the same tiles.
+  tiles.remove();
+  setTimeout(() => {
+    map.invalidateSize({ pan: false });
+    tiles.addTo(map);
+    watchStreetTiles();
+  }, 250);
+}
+
+tileRetry.addEventListener("click", retryStreetTiles);
+tiles.on("loading", watchStreetTiles);
 tiles.on("tileload", () => {
-  tileLoads += 1;
-  tileStatus.hidden = true;
+  if (hasVisibleStreetTiles()) {
+    tileRetried = false;
+    tileStatus.hidden = true;
+  }
 });
 tiles.on("load", () => {
-  clearTimeout(tileTimeout);
-  tileStatus.hidden = tileLoads > 0;
+  if (hasVisibleStreetTiles()) {
+    clearTimeout(tileTimeout);
+    tileStatus.hidden = true;
+  } else if (tileRetried) {
+    clearTimeout(tileTimeout);
+    showTileStatus("Street map unavailable");
+  }
 });
+
+function syncStreetMapSize() {
+  if (!mapCanvas.clientWidth || !mapCanvas.clientHeight) return;
+  map.invalidateSize({ pan: false, debounceMoveend: true });
+  if (!hasVisibleStreetTiles()) watchStreetTiles();
+}
 
 const markerLayer = L.layerGroup().addTo(map);
 const polygonLayer = L.layerGroup().addTo(map);
@@ -714,8 +765,6 @@ async function loadLocations() {
     if (linked) showLocation(linked, null, { focus: false });
     else showLocateStatus("Couldn’t open the parking location in this link.");
   }
-  clearTimeout(tileStartup);
-  tiles.addTo(map);
   const permission = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
   if (autoLocate && permission?.state === "granted") useLocation(true);
 }
@@ -945,9 +994,15 @@ const controlsObserver = new ResizeObserver(() => {
   const panel = mapTop.getBoundingClientRect();
   const top = explorer.clientWidth - panel.right >= 68 ? panel.top : panel.bottom + 3;
   explorer.style.setProperty("--zoom-top", Math.ceil(top) + "px");
+  const key = legend.getBoundingClientRect();
+  const zoom = zoomControl.getContainer().getBoundingClientRect();
+  const reset = resetMap.getBoundingClientRect();
+  explorer.classList.toggle("legend-overlaps-controls", mobileSearchLayout.matches
+    && key.height > 0 && zoom.top < key.bottom && reset.bottom > key.top);
 });
 controlsObserver.observe(explorer);
 controlsObserver.observe(mapTop);
+controlsObserver.observe(legend);
 map.on("moveend", refreshMap);
 map.on("dragstart", () => showLocateStatus(""));
 for (const event of ["pointerdown", "keydown"]) {
@@ -956,4 +1011,9 @@ for (const event of ["pointerdown", "keydown"]) {
 const linkedDestination = readSharedDestination(sharedSelection.get("place"));
 if (pendingBay || linkedDestination) autoLocate = false;
 if (linkedDestination) selectDestination(linkedDestination, { restore: true });
+tiles.addTo(map);
+new ResizeObserver(syncStreetMapSize).observe(mapCanvas);
+window.addEventListener("pageshow", event => {
+  if (event.persisted) syncStreetMapSize();
+});
 const parkingData = loadLocations();

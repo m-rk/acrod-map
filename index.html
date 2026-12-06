@@ -130,7 +130,14 @@ layout: null
         <div class="map-viewport">
           <div id="map" data-version="{{ build_version }}" aria-label="Parking locations map"></div>
           <button type="button" id="reset-map" class="reset-map" aria-label="Fit map to matching locations" title="Fit map to matching locations"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-fit"/></svg></button>
-          <p class="tile-status" id="tile-status" role="status" hidden>Street map unavailable. Parking markers are still shown.</p>
+          <div class="tile-status" id="tile-status" hidden>
+            <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M10.3 4.8 2.7 18a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 4.8a2 2 0 0 0-3.4 0ZM12 9v4m0 4h.01"/></svg>
+            <div role="status">
+              <strong id="tile-message"></strong>
+              <p>You can still browse parking.</p>
+            </div>
+            <button id="retry-tiles" type="button">Retry street map</button>
+          </div>
         </div>
         <section class="location-sheet" id="location-sheet" aria-labelledby="location-name" hidden>
           <span class="sheet-symbol" id="location-symbol" aria-hidden="true"></span>
@@ -149,6 +156,7 @@ layout: null
             <li title="Approximate location"><i class="key parking-symbol approx" aria-hidden="true"></i><span>Approximate location</span></li>
             <li title="Car park"><i class="key parking-symbol carpark" aria-hidden="true">P</i><span>Car park</span></li>
             <li title="Multiple locations"><i class="key parking-symbol cluster" aria-hidden="true"></i><span>Multiple locations</span></li>
+            <li class="mobile-location-key" title="Your location"><i class="key location-dot" aria-hidden="true"></i><span>Your location</span></li>
           </ul>
         </div>
       </section>
