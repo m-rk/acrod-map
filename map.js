@@ -161,6 +161,11 @@ const locateStatus = document.querySelector("#location-status");
 const legend = document.querySelector("#parking-legend");
 const legendToggle = document.querySelector("#legend-toggle");
 const resetMap = document.querySelector("#reset-map");
+const zoomRail = zoomControl.getContainer();
+zoomRail.setAttribute("role", "group");
+zoomRail.setAttribute("aria-label", "Map controls");
+zoomRail.append(resetMap);
+L.DomEvent.disableClickPropagation(resetMap);
 const pageControls = document.querySelector("#results-pages");
 const previousPage = document.querySelector("#previous-page");
 const nextPage = document.querySelector("#next-page");
@@ -995,14 +1000,14 @@ const controlsObserver = new ResizeObserver(() => {
   const top = explorer.clientWidth - panel.right >= 68 ? panel.top : panel.bottom + 3;
   explorer.style.setProperty("--zoom-top", Math.ceil(top) + "px");
   const key = legend.getBoundingClientRect();
-  const zoom = zoomControl.getContainer().getBoundingClientRect();
-  const reset = resetMap.getBoundingClientRect();
+  const zoom = zoomRail.getBoundingClientRect();
   explorer.classList.toggle("legend-overlaps-controls", mobileSearchLayout.matches
-    && key.height > 0 && zoom.top < key.bottom && reset.bottom > key.top);
+    && key.height > 0 && zoom.top < key.bottom && zoom.bottom > key.top);
 });
 controlsObserver.observe(explorer);
 controlsObserver.observe(mapTop);
 controlsObserver.observe(legend);
+controlsObserver.observe(zoomRail);
 map.on("moveend", refreshMap);
 map.on("dragstart", () => showLocateStatus(""));
 for (const event of ["pointerdown", "keydown"]) {
